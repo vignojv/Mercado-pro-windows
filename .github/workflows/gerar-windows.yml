@@ -1,4 +1,3 @@
-
 name: Gerar instalador MERCADO PRO
 
 on:
@@ -8,7 +7,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  construir:
+    name: Construir aplicativo Windows
     runs-on: windows-latest
 
     steps:
@@ -19,13 +19,34 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
+
+      - name: Verificar arquivos do projeto
+        shell: pwsh
+        run: |
+          if (!(Test-Path "package.json")) {
+            Write-Error "package.json não encontrado!"
+            exit 1
+          }
+          Write-Host "Projeto encontrado com sucesso."
 
       - name: Instalar dependências
-        run: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: Verificar comandos disponíveis
+        run: npm run
 
       - name: Gerar instalador Windows
         run: npm run build:windows
+
+      - name: Verificar instalador
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem "release" -Filter "*.exe" -ErrorAction SilentlyContinue
+          if (!$files) {
+            Write-Error "Nenhum instalador EXE foi encontrado."
+            exit 1
+          }
+          Write-Host "Instalador encontrado!"
 
       - name: Disponibilizar instalador
         uses: actions/upload-artifact@v4
@@ -33,3 +54,4 @@ jobs:
           name: MERCADO-PRO-INSTALADOR
           path: release/*.exe
           if-no-files-found: error
+          retention-days: 30
