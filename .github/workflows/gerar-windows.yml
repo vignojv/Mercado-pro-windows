@@ -1,3 +1,4 @@
+
 name: Gerar instalador MERCADO PRO
 
 on:
@@ -8,11 +9,10 @@ permissions:
 
 jobs:
   construir:
-    name: Construir aplicativo Windows
     runs-on: windows-latest
 
     steps:
-      - name: Baixar arquivos do projeto
+      - name: Baixar repositório
         uses: actions/checkout@v4
 
       - name: Configurar Node.js
@@ -20,38 +20,52 @@ jobs:
         with:
           node-version: 20
 
-      - name: Verificar arquivos do projeto
+      - name: Localizar e extrair projeto ZIP
         shell: pwsh
         run: |
-          if (!(Test-Path "package.json")) {
-            Write-Error "package.json não encontrado!"
+          $zip = Get-ChildItem -Path "." -Filter "*.zip" -File -Recurse |
+            Sort-Object Length -Descending |
+            Select-Object -First 1
+
+          if (!$zip) {
+            Write-Error "Nenhum arquivo ZIP encontrado no repositório."
             exit 1
           }
-          Write-Host "Projeto encontrado com sucesso."
+
+          Write-Host "Arquivo encontrado: $($zip.FullName)"
+
+          New-Item -ItemType Directory -Force -Path "projeto" | Out-Null
+          Expand-Archive -Path $zip.FullName -DestinationPath "projeto" -Force
+
+          $package = Get-ChildItem -Path "projeto" -Filter "package.json" -File -Recurse |
+            Select-Object -First 1
+
+          if (!$package) {
+            Write-Error "package.json não encontrado dentro do ZIP."
+            exit 1
+          }
+
+          $folder = $package.Directory.FullName
+          "PROJECT_DIR=$folder" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          Write-Host "Projeto localizado em: $folder"
 
       - name: Instalar dependências
-        run: npm install --no-audit --no-fund
-
-      - name: Verificar comandos disponíveis
-        run: npm run
-
-      - name: Gerar instalador Windows
-        run: npm run build:windows
-
-      - name: Verificar instalador
         shell: pwsh
         run: |
-          $files = Get-ChildItem "release" -Filter "*.exe" -ErrorAction SilentlyContinue
-          if (!$files) {
-            Write-Error "Nenhum instalador EXE foi encontrado."
-            exit 1
-          }
-          Write-Host "Instalador encontrado!"
+          Set-Location "$env:PROJECT_DIR"
+          npm install --no-audit --no-fund
+
+      - name: Gerar instalador Windows
+        shell: pwsh
+        run: |
+          Set-Location "$env:PROJECT_DIR"
+          npm run build:windows
 
       - name: Disponibilizar instalador
         uses: actions/upload-artifact@v4
         with:
           name: MERCADO-PRO-INSTALADOR
-          path: release/*.exe
+          path: projeto/**/release/*.exe
           if-no-files-found: error
           retention-days: 30
